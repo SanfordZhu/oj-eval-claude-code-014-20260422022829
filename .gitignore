@@ -1,0 +1,18 @@
+# Build directories
+build/
+CMakeFiles/
+CMakeCache.txt
+Makefile
+cmake_install.cmake
+
+# Compiled files
+code
+*.o
+*.a
+
+# Test files
+test_simple.py
+
+# Temporary files
+*.tmp
+*.log
