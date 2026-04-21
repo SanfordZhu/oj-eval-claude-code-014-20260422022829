@@ -4,15 +4,282 @@
 #include <iomanip>
 #include <cmath>
 #include <algorithm>
+#include <cctype>
 
 using namespace antlr4;
+
+// BigInt implementation
+BigInt::BigInt() : value("0"), negative(false) {}
+
+BigInt::BigInt(const std::string& str) {
+    if (str.empty()) {
+        value = "0";
+        negative = false;
+    } else if (str[0] == '-') {
+        value = str.substr(1);
+        negative = true;
+    } else {
+        value = str;
+        negative = false;
+    }
+    // Remove leading zeros
+    size_t pos = value.find_first_not_of('0');
+    if (pos == std::string::npos) {
+        value = "0";
+        negative = false;
+    } else {
+        value = value.substr(pos);
+    }
+}
+
+BigInt::BigInt(int64_t val) {
+    if (val < 0) {
+        negative = true;
+        value = std::to_string(-val);
+    } else {
+        negative = false;
+        value = std::to_string(val);
+    }
+}
+
+std::string BigInt::addStrings(const std::string& a, const std::string& b) {
+    std::string result;
+    int carry = 0;
+    int i = a.size() - 1;
+    int j = b.size() - 1;
+
+    while (i >= 0 || j >= 0 || carry) {
+        int sum = carry;
+        if (i >= 0) sum += a[i--] - '0';
+        if (j >= 0) sum += b[j--] - '0';
+        result.push_back((sum % 10) + '0');
+        carry = sum / 10;
+    }
+
+    std::reverse(result.begin(), result.end());
+    return result;
+}
+
+std::string BigInt::subtractStrings(const std::string& a, const std::string& b) {
+    // Assume a >= b
+    std::string result;
+    int borrow = 0;
+    int i = a.size() - 1;
+    int j = b.size() - 1;
+
+    while (i >= 0) {
+        int diff = (a[i--] - '0') - borrow;
+        if (j >= 0) diff -= (b[j--] - '0');
+
+        if (diff < 0) {
+            diff += 10;
+            borrow = 1;
+        } else {
+            borrow = 0;
+        }
+        result.push_back(diff + '0');
+    }
+
+    // Remove trailing zeros
+    while (result.size() > 1 && result.back() == '0') {
+        result.pop_back();
+    }
+
+    std::reverse(result.begin(), result.end());
+    return result;
+}
+
+bool BigInt::lessThan(const std::string& a, const std::string& b) {
+    if (a.size() != b.size()) return a.size() < b.size();
+    return a < b;
+}
+
+bool BigInt::equals(const std::string& a, const std::string& b) {
+    return a == b;
+}
+
+std::string BigInt::multiplyStrings(const std::string& a, const std::string& b) {
+    if (a == "0" || b == "0") return "0";
+
+    int n = a.size(), m = b.size();
+    std::vector<int> res(n + m, 0);
+
+    for (int i = n - 1; i >= 0; i--) {
+        for (int j = m - 1; j >= 0; j--) {
+            int mul = (a[i] - '0') * (b[j] - '0');
+            int sum = mul + res[i + j + 1];
+            res[i + j + 1] = sum % 10;
+            res[i + j] += sum / 10;
+        }
+    }
+
+    std::string result;
+    for (int num : res) {
+        if (!(result.empty() && num == 0)) {
+            result.push_back(num + '0');
+        }
+    }
+
+    return result.empty() ? "0" : result;
+}
+
+std::pair<std::string, std::string> BigInt::divideStrings(const std::string& a, const std::string& b) {
+    if (b == "0") throw std::runtime_error("division by zero");
+    if (lessThan(a, b)) return {"0", a};
+
+    std::string quotient;
+    std::string remainder = "0";
+
+    for (char digit : a) {
+        remainder.push_back(digit);
+        // Remove leading zeros
+        size_t pos = remainder.find_first_not_of('0');
+        if (pos == std::string::npos) {
+            remainder = "0";
+        } else {
+            remainder = remainder.substr(pos);
+        }
+
+        int count = 0;
+        while (!lessThan(remainder, b)) {
+            remainder = subtractStrings(remainder, b);
+            count++;
+        }
+
+        quotient.push_back(count + '0');
+    }
+
+    // Remove leading zeros from quotient
+    size_t pos = quotient.find_first_not_of('0');
+    if (pos == std::string::npos) {
+        quotient = "0";
+    } else {
+        quotient = quotient.substr(pos);
+    }
+
+    return {quotient, remainder};
+}
+
+BigInt BigInt::operator+(const BigInt& other) const {
+    if (negative == other.negative) {
+        // Same sign, add
+        BigInt result;
+        result.value = addStrings(value, other.value);
+        result.negative = negative;
+        return result;
+    } else {
+        // Different signs, subtract
+        if (lessThan(value, other.value)) {
+            BigInt result;
+            result.value = subtractStrings(other.value, value);
+            result.negative = other.negative;
+            return result;
+        } else {
+            BigInt result;
+            result.value = subtractStrings(value, other.value);
+            result.negative = negative;
+            return result;
+        }
+    }
+}
+
+BigInt BigInt::operator-(const BigInt& other) const {
+    return *this + (-other);
+}
+
+BigInt BigInt::operator*(const BigInt& other) const {
+    BigInt result;
+    result.value = multiplyStrings(value, other.value);
+    result.negative = negative != other.negative;
+    if (result.value == "0") result.negative = false;
+    return result;
+}
+
+BigInt BigInt::operator/(const BigInt& other) const {
+    auto [quotient, remainder] = divideStrings(value, other.value);
+    BigInt result;
+    result.value = quotient;
+    result.negative = negative != other.negative;
+    if (result.value == "0") result.negative = false;
+    return result;
+}
+
+BigInt BigInt::operator%(const BigInt& other) const {
+    auto [quotient, remainder] = divideStrings(value, other.value);
+    BigInt result;
+    result.value = remainder;
+    result.negative = negative;
+    if (result.value == "0") result.negative = false;
+    return result;
+}
+
+bool BigInt::operator<(const BigInt& other) const {
+    if (negative != other.negative) return negative;
+    if (negative) {
+        return lessThan(other.value, value);
+    } else {
+        return lessThan(value, other.value);
+    }
+}
+
+bool BigInt::operator<=(const BigInt& other) const {
+    return *this < other || *this == other;
+}
+
+bool BigInt::operator>(const BigInt& other) const {
+    return !(*this <= other);
+}
+
+bool BigInt::operator>=(const BigInt& other) const {
+    return !(*this < other);
+}
+
+bool BigInt::operator==(const BigInt& other) const {
+    return negative == other.negative && equals(value, other.value);
+}
+
+bool BigInt::operator!=(const BigInt& other) const {
+    return !(*this == other);
+}
+
+BigInt BigInt::operator-() const {
+    BigInt result = *this;
+    if (value != "0") {
+        result.negative = !negative;
+    }
+    return result;
+}
+
+std::string BigInt::toString() const {
+    return negative ? "-" + value : value;
+}
+
+int64_t BigInt::toInt64() const {
+    try {
+        return std::stoll(toString());
+    } catch (...) {
+        return 0;
+    }
+}
+
+double BigInt::toDouble() const {
+    try {
+        return std::stod(toString());
+    } catch (...) {
+        return 0.0;
+    }
+}
+
+bool BigInt::isZero() const {
+    return value == "0";
+}
 
 // Value methods implementation
 std::string Value::toString() const {
     switch (type) {
         case NONE: return "None";
         case BOOL: return std::any_cast<bool>(data) ? "True" : "False";
-        case INT: return std::any_cast<mpz_class>(data).get_str();
+        case INT: return std::any_cast<BigInt>(data).toString();
         case FLOAT: {
             std::ostringstream oss;
             oss << std::fixed << std::setprecision(6) << std::any_cast<double>(data);
@@ -38,7 +305,7 @@ bool Value::toBool() const {
     switch (type) {
         case NONE: return false;
         case BOOL: return std::any_cast<bool>(data);
-        case INT: return std::any_cast<mpz_class>(data) != 0;
+        case INT: return !std::any_cast<BigInt>(data).isZero();
         case FLOAT: return std::any_cast<double>(data) != 0.0;
         case STR: return !std::any_cast<std::string>(data).empty();
         case TUPLE: return !std::any_cast<std::vector<Value>>(data).empty();
@@ -46,26 +313,26 @@ bool Value::toBool() const {
     }
 }
 
-mpz_class Value::toInt() const {
+BigInt Value::toInt() const {
     switch (type) {
-        case BOOL: return mpz_class(std::any_cast<bool>(data) ? 1 : 0);
-        case INT: return std::any_cast<mpz_class>(data);
-        case FLOAT: return mpz_class(std::any_cast<double>(data));
+        case BOOL: return BigInt(std::any_cast<bool>(data) ? 1 : 0);
+        case INT: return std::any_cast<BigInt>(data);
+        case FLOAT: return BigInt(static_cast<int64_t>(std::any_cast<double>(data)));
         case STR: {
             try {
-                return mpz_class(std::any_cast<std::string>(data));
+                return BigInt(std::any_cast<std::string>(data));
             } catch (...) {
-                return mpz_class(0);
+                return BigInt(0);
             }
         }
-        default: return mpz_class(0);
+        default: return BigInt(0);
     }
 }
 
 double Value::toFloat() const {
     switch (type) {
         case BOOL: return std::any_cast<bool>(data) ? 1.0 : 0.0;
-        case INT: return std::any_cast<mpz_class>(data).get_d();
+        case INT: return std::any_cast<BigInt>(data).toDouble();
         case FLOAT: return std::any_cast<double>(data);
         case STR: {
             try {
@@ -118,20 +385,26 @@ Value EvalVisitor::evaluateArithmetic(const Value& lhs, const Value& rhs, const 
     }
     if (lhs.type == Value::STR && rhs.type == Value::INT && op == "*") {
         std::string s = std::any_cast<std::string>(lhs.data);
-        mpz_class count = std::any_cast<mpz_class>(rhs.data);
-        if (count < 0) count = 0;
+        BigInt count = std::any_cast<BigInt>(rhs.data);
+        if (count < BigInt(0)) count = BigInt(0);
         std::string result;
-        for (mpz_class i = 0; i < count; ++i) {
+        // Simple implementation for small counts
+        int64_t countInt = count.toInt64();
+        if (countInt > 1000) countInt = 1000; // Limit to avoid excessive memory
+        for (int64_t i = 0; i < countInt; ++i) {
             result += s;
         }
         return Value(result);
     }
     if (lhs.type == Value::INT && rhs.type == Value::STR && op == "*") {
-        mpz_class count = std::any_cast<mpz_class>(lhs.data);
+        BigInt count = std::any_cast<BigInt>(lhs.data);
         std::string s = std::any_cast<std::string>(rhs.data);
-        if (count < 0) count = 0;
+        if (count < BigInt(0)) count = BigInt(0);
         std::string result;
-        for (mpz_class i = 0; i < count; ++i) {
+        // Simple implementation for small counts
+        int64_t countInt = count.toInt64();
+        if (countInt > 1000) countInt = 1000; // Limit to avoid excessive memory
+        for (int64_t i = 0; i < countInt; ++i) {
             result += s;
         }
         return Value(result);
@@ -153,28 +426,28 @@ Value EvalVisitor::evaluateArithmetic(const Value& lhs, const Value& rhs, const 
         }
     } else {
         // Both are integers (or can be converted to integers)
-        mpz_class l = lhs.toInt();
-        mpz_class r = rhs.toInt();
+        BigInt l = lhs.toInt();
+        BigInt r = rhs.toInt();
         if (op == "+") return Value(l + r);
         if (op == "-") return Value(l - r);
         if (op == "*") return Value(l * r);
-        if (op == "/") return Value(l.get_d() / r.get_d());
+        if (op == "/") return Value(l.toDouble() / r.toDouble());
         if (op == "//") {
-            if (r == 0) throw std::runtime_error("division by zero");
-            mpz_class result = l / r;
+            if (r.isZero()) throw std::runtime_error("division by zero");
+            BigInt result = l / r;
             // Python uses floor division
-            if (l * r < 0 && l % r != 0) {
-                result -= 1;
+            if ((l < BigInt(0)) != (r < BigInt(0)) && (l % r) != BigInt(0)) {
+                result = result - BigInt(1);
             }
             return Value(result);
         }
         if (op == "%") {
-            if (r == 0) throw std::runtime_error("division by zero");
-            mpz_class quotient = l / r;
-            if (l * r < 0 && l % r != 0) {
-                quotient -= 1;
+            if (r.isZero()) throw std::runtime_error("division by zero");
+            BigInt quotient = l / r;
+            if ((l < BigInt(0)) != (r < BigInt(0)) && (l % r) != BigInt(0)) {
+                quotient = quotient - BigInt(1);
             }
-            mpz_class result = l - quotient * r;
+            BigInt result = l - quotient * r;
             return Value(result);
         }
     }
@@ -206,8 +479,8 @@ Value EvalVisitor::evaluateComparison(const Value& lhs, const Value& rhs, const 
         if (op == "==") return Value(l == r);
         if (op == "!=") return Value(l != r);
     } else {
-        mpz_class l = lhs.toInt();
-        mpz_class r = rhs.toInt();
+        BigInt l = lhs.toInt();
+        BigInt r = rhs.toInt();
         if (op == "<") return Value(l < r);
         if (op == ">") return Value(l > r);
         if (op == "<=") return Value(l <= r);
@@ -238,7 +511,7 @@ Value EvalVisitor::evaluateUnary(const Value& val, const std::string& op) {
     }
     if (op == "-") {
         if (val.type == Value::INT) {
-            mpz_class i = std::any_cast<mpz_class>(val.data);
+            BigInt i = std::any_cast<BigInt>(val.data);
             return Value(-i);
         }
         if (val.type == Value::FLOAT) {
@@ -323,7 +596,7 @@ std::any EvalVisitor::visitAtom(Python3Parser::AtomContext *ctx) {
         if (numStr.find('.') != std::string::npos) {
             return std::any(Value(std::stod(numStr)));
         } else {
-            return std::any(Value(mpz_class(numStr)));
+            return std::any(Value(BigInt(numStr)));
         }
     }
 
@@ -561,7 +834,7 @@ std::any EvalVisitor::visitExpr_stmt(Python3Parser::Expr_stmtContext *ctx) {
                 Value* currentVal = currentScope->get(varName);
                 if (!currentVal) {
                     // Variable not defined, treat as 0
-                    currentScope->set(varName, Value(mpz_class(0)));
+                    currentScope->set(varName, Value(BigInt(0)));
                     currentVal = currentScope->get(varName);
                 }
                 Value newVal = evaluateArithmetic(*currentVal, rhs, op);

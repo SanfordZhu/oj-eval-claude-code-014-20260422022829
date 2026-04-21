@@ -3,15 +3,63 @@
 #define PYTHON_INTERPRETER_EVALVISITOR_H
 
 #include "Python3ParserBaseVisitor.h"
-#include <gmpxx.h>
 #include <string>
 #include <unordered_map>
 #include <vector>
 #include <any>
 #include <memory>
 #include <iostream>
+#include <cstdint>
+#include <algorithm>
+#include <stdexcept>
 
 // Forward declarations - these are already defined in Python3Parser.h
+
+// Simple BigInt class for arbitrary precision integers
+class BigInt {
+private:
+    std::string value; // Store as string for simplicity
+    bool negative;
+
+    // Helper methods
+    static std::string addStrings(const std::string& a, const std::string& b);
+    static std::string subtractStrings(const std::string& a, const std::string& b);
+    static std::string multiplyStrings(const std::string& a, const std::string& b);
+    static std::pair<std::string, std::string> divideStrings(const std::string& a, const std::string& b);
+    static bool lessThan(const std::string& a, const std::string& b);
+    static bool equals(const std::string& a, const std::string& b);
+
+public:
+    BigInt();
+    BigInt(const std::string& str);
+    BigInt(int64_t val);
+
+    // Arithmetic operations
+    BigInt operator+(const BigInt& other) const;
+    BigInt operator-(const BigInt& other) const;
+    BigInt operator*(const BigInt& other) const;
+    BigInt operator/(const BigInt& other) const;
+    BigInt operator%(const BigInt& other) const;
+
+    // Comparison operators
+    bool operator<(const BigInt& other) const;
+    bool operator<=(const BigInt& other) const;
+    bool operator>(const BigInt& other) const;
+    bool operator>=(const BigInt& other) const;
+    bool operator==(const BigInt& other) const;
+    bool operator!=(const BigInt& other) const;
+
+    // Unary operators
+    BigInt operator-() const;
+
+    // Conversion
+    std::string toString() const;
+    int64_t toInt64() const;
+    double toDouble() const;
+
+    // Check if zero
+    bool isZero() const;
+};
 
 // Value types
 struct Value {
@@ -23,7 +71,7 @@ struct Value {
 
     Value() : type(NONE) {}
     Value(bool b) : type(BOOL), data(b) {}
-    Value(const mpz_class& i) : type(INT), data(i) {}
+    Value(const BigInt& i) : type(INT), data(i) {}
     Value(double f) : type(FLOAT), data(f) {}
     Value(const std::string& s) : type(STR), data(s) {}
     Value(const std::vector<Value>& t) : type(TUPLE), data(t) {}
@@ -31,7 +79,7 @@ struct Value {
     // Helper methods
     std::string toString() const;
     bool toBool() const;
-    mpz_class toInt() const;
+    BigInt toInt() const;
     double toFloat() const;
 };
 
